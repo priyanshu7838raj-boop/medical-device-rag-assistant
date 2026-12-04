@@ -2,7 +2,7 @@
 
 1. Create a Docker Web Service from the GitHub repository and select the Free instance.
 2. Set APP_ENV=production, DEMO_MODE=true, DATA_DIR=/app/data/demo.
-3. Set PUBLIC_ORIGIN to the exact assigned HTTPS service URL.
+3. Render supplies RENDER_EXTERNAL_URL automatically. The server uses it for the exact origin unless PUBLIC_ORIGIN is explicitly set.
 4. Enter GROQ_API_KEY manually in the secure environment editor. Keep values out of screenshots and logs.
 5. Keep GROQ_MODEL=openai/gpt-oss-20b, or evaluate an available JSON-capable model.
 6. Deploy and wait for /api/status. Startup downloads the embedding model and indexes the fictional sample.

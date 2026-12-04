@@ -132,7 +132,7 @@ docker build -t medical-device-rag-assistant .
 docker run --rm --env-file .env.local -p 127.0.0.1:8000:8000 medical-device-rag-assistant
 ```
 
-Create a Docker Web Service from this repository, explicitly select the **Free** instance, and use the settings in `render.yaml`. Set `PUBLIC_ORIGIN` to the exact assigned HTTPS URL. See [deployment details](docs/deployment.md).
+Create a Docker Web Service from this repository, explicitly select the **Free** instance, and use the settings in `render.yaml`. On Render, the exact origin defaults to the platform's `RENDER_EXTERNAL_URL`. See [deployment details](docs/deployment.md).
 
 Free hosting may sleep and uses ephemeral disk. The sample index is reproducible and rebuilt on restart. Private document uploads are disabled on the public demo.
 

@@ -36,7 +36,7 @@ load_dotenv(DATA / ".groq.env", override=True)
 DB = DATA / "docusense.sqlite3"
 PASSWORD = os.getenv("APP_PASSWORD", "")
 PRODUCTION = os.getenv("APP_ENV") == "production"
-ORIGIN = os.getenv("PUBLIC_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
+ORIGIN = (os.getenv("PUBLIC_ORIGIN") or os.getenv("RENDER_EXTERNAL_URL") or "http://127.0.0.1:8000").rstrip("/")
 SECRET = os.getenv("SESSION_SECRET") or secrets.token_urlsafe(48)
 if PRODUCTION and not DEMO and (len(PASSWORD) < 16 or not os.getenv("SESSION_SECRET") or len(SECRET) < 32 or not ORIGIN.startswith("https://")):
     raise RuntimeError("Production requires APP_PASSWORD (16+ characters), SESSION_SECRET (32+ characters), and HTTPS PUBLIC_ORIGIN.")

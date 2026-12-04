@@ -15,8 +15,8 @@ data-demo/
 *.sqlite3*
 *.log
 .reticle/
-verification.md
-design-qa.md
+/verification.md
+/design-qa.md
 data/
 __pycache__/
 .pytest_cache/

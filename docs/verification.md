@@ -8,7 +8,7 @@ Reviewed on 2026-12-04. The hosted end-to-end check remains pending.
 | Frontend build | TypeScript, runtime integrity check, and Vite production build passed |
 | Frontend runtime dependency audit | npm audit reported zero known vulnerabilities |
 | Python installed dependency consistency | pip check passed |
-| Python vulnerability audit | Initial requirements resolver failed on Windows. Installed-environment attempt timed out at PyPI. No clean audit result claimed |
+| Python vulnerability audit | Direct runtime dependencies passed pip-audit. Full installed-environment attempt timed out at PyPI, so transitive coverage is incomplete |
 | Real BGE retrieval | Four expected pages found among retrieved chunks, three ranked first |
 | Live Groq evaluation | Saved credential rejected with HTTP 401/403. Needs a valid Render secret |
 | Local fresh-browser demo | Sample library and chat route loaded, read-only controls verified, no page errors or failed API responses in the checked flow |
@@ -23,6 +23,9 @@ They are not evidence of clinical correctness or generalization to unseen manual
 
 The LLM response fixtures in backend tests are simulated. The unsuccessful live request was
 reported as a provider error. No canned answer was substituted for a live response.
+
+A clean Linux CI run exposed a FastAPI/OpenTelemetry logger API incompatibility.
+The compatible OpenTelemetry API version is now explicitly pinned for reproducibility.
 
 Existing historical Strix results were inconclusive. A new successful Strix assessment has
 not been performed and no production-security certification is claimed.

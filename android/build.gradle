@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application' version '9.4.1'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.20' apply false
+}
+
+android {
+    namespace 'app.docusense'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.docusense'
+        minSdk 26
+        targetSdk 34
+        versionCode 6
+        versionName '0.4.2'
+    }
+    if (file('../.tmp/apk/debug.keystore').exists()) {
+      signingConfigs {
+        debug {
+            storeFile file('../.tmp/apk/debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+      }
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['.']
+            java.exclude 'build/**'
+            res.srcDirs = ['res']
+            assets.srcDir 'build/webAssets'
+        }
+    }
+}
+
+def bundleWeb = tasks.register('bundleWeb', Sync) {
+    from('../frontend/dist/client')
+    into(layout.buildDirectory.dir('webAssets/web'))
+    doFirst {
+        if (!file('../frontend/dist/client/index.html').isFile()) {
+            throw new GradleException('Build the shared frontend with npm run build in frontend first.')
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(bundleWeb) }
+
+dependencies {
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+}

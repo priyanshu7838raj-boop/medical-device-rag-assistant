@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: medical-device-rag-assistant
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/status
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: DATA_DIR
+        value: /app/data/demo
+      - key: PUBLIC_ORIGIN
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b

@@ -1,0 +1,17 @@
+.git
+.venv
+.tmp
+.env*
+data
+evidence
+.reticle
+strix_runs
+**/__pycache__
+frontend/node_modules
+frontend/dist
+frontend/test-results
+android
+*.apk
+*.idsig
+data-demo
+docs

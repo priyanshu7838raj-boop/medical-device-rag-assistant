@@ -6,7 +6,7 @@ DocuSense is an educational retrieval-augmented generation application for medic
 
 ## Demo status
 
-The public Render demo is being prepared. A verified live URL will be added here after deployment and end-to-end testing.
+Try the [live DocuSense demo](https://medical-device-rag-assistant.onrender.com/). The free instance may take a minute to wake up.
 
 The demo uses an original fictional Aster TM-100 training manual. Visitors can ask questions and inspect sources. The public library is read-only, credentials are configured by the owner as platform secrets, and visitor messages are not saved to the server database.
 

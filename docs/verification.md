@@ -1,6 +1,6 @@
 # Verification record
 
-Reviewed on 2026-12-04. The hosted end-to-end check remains pending.
+Reviewed on 2026-12-04. Hosted chat and source navigation were verified on 2026-12-05.
 
 | Check | Observed outcome |
 |---|---|
@@ -19,7 +19,7 @@ Reviewed on 2026-12-04. The hosted end-to-end check remains pending.
 | Clean Linux CI | Passed after pinning OpenTelemetry API 1.45.2 |
 | Render free-tier startup | Public endpoint returned HTTP 200 and loaded the indexed sample |
 | Fresh public browser | Sample library and source page worked without sign-in |
-| Hosted answer generation | Pending manual entry of the Groq secret in Render |
+| Hosted answer generation | Live Groq response answered the demo log-export question and cited PDF page 2. The source card opened page 2 in a fresh browser. An unsupported clinical-threshold question returned a refusal with no citations. Shared history remained empty |
 
 The retrieval evaluation uses three chunks from three fictional pages and four questions.
 Recall@5 of 1.0 and top-1 page accuracy of 0.75 are smoke-test observations on this tiny fixture.

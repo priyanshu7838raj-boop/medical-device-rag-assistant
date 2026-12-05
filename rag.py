@@ -29,7 +29,7 @@ def embed(texts, *, query=False):
     return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
 
 
-def extract(path: Path):
+def extract(path: Path, *, max_pages=1000, max_text=8_000_000, max_docx_bytes=64 * 1024 * 1024):
     suffix = path.suffix.lower()
     if suffix == ".pdf":
         with path.open("rb") as stream:
@@ -38,14 +38,14 @@ def extract(path: Path):
             reader = PdfReader(stream)
             if reader.is_encrypted:
                 raise ValueError("Remove the PDF password before uploading.")
-            if len(reader.pages) > 1000:
-                raise ValueError("Please upload a manual with at most 1,000 pages.")
+            if len(reader.pages) > max_pages:
+                raise ValueError(f"Please upload a manual with at most {max_pages:,} pages.")
             pages = []
             total = 0
             for page in reader.pages:
                 text = page.extract_text() or ""
                 total += len(text)
-                if total > 8_000_000:
+                if total > max_text:
                     raise ValueError("This manual contains too much text. Split it into smaller files.")
                 pages.append(text)
             if not any(p.strip() for p in pages):
@@ -53,7 +53,7 @@ def extract(path: Path):
             return pages, "page", sum(not p.strip() for p in pages)
     if suffix == ".docx":
         with zipfile.ZipFile(path) as archive:
-            if sum(i.file_size for i in archive.infolist()) > 64 * 1024 * 1024:
+            if sum(i.file_size for i in archive.infolist()) > max_docx_bytes:
                 raise ValueError("The expanded Word document is too large.")
         doc = Document(path)
         text = "\n".join([p.text for p in doc.paragraphs] + [" | ".join(c.text for c in row.cells) for t in doc.tables for row in t.rows])
@@ -66,7 +66,7 @@ def extract(path: Path):
             raise ValueError("This file contains binary data, not readable text.")
     if not text.strip():
         raise ValueError("This manual contains no readable text.")
-    if len(text) > 8_000_000:
+    if len(text) > max_text:
         raise ValueError("This manual contains too much text.")
     # Word/text formats have no stable printed pagination; never invent PDF page numbers.
     words = text.split()
@@ -127,6 +127,8 @@ def initialize(path):
                 created TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
             );
         """)
+        if "demo_owner" not in {row["name"] for row in db.execute("PRAGMA table_info(manuals)")}:
+            db.execute("ALTER TABLE manuals ADD COLUMN demo_owner TEXT")
         db.execute("UPDATE manuals SET status='error',error='Indexing was interrupted. Delete this upload and try again.' WHERE status IN ('queued','processing')")
 
 

@@ -35,6 +35,7 @@ import {
 } from "./mobile";
 
 type Manual = {
+  sample?: boolean;
   id: string;
   name: string;
   size: number;
@@ -254,9 +255,9 @@ export default function Prototype() {
   async function upload(file?: File) {
     if (!file || uploading) return;
     const isPdf = /\.pdf$/i.test(file.name);
-    const limit = isPdf ? 1024 ** 3 : 20 * 1024 ** 2;
+    const limit = status?.demo ? 10 * 1024 ** 2 : isPdf ? 1024 ** 3 : 20 * 1024 ** 2;
     if (file.size > limit) {
-      setError(`Choose a file no larger than ${isPdf ? "1 GiB" : "20 MiB"}.`);
+      setError(`Choose a file no larger than ${status?.demo ? "10 MiB" : isPdf ? "1 GiB" : "20 MiB"}.`);
       return;
     }
     if (!/\.(pdf|docx|txt|md)$/i.test(file.name)) {
@@ -442,7 +443,7 @@ export default function Prototype() {
                   : "Reading your manual…"}
             </p>
           </div>
-          {!status?.demo && <button
+          {!manual.sample && <button
             className="icon-button"
             aria-label={`Manage ${manual.name}`}
             onClick={() => edit(manual)}
@@ -587,23 +588,9 @@ export default function Prototype() {
           >
             <main className="screen-content">
               {status.demo && (
-                <p className="demo-disclaimer">Educational prototype. Fictional training manual. Not intended for clinical decision-making. Questions and relevant excerpts are sent to Groq.</p>
+                <p className="demo-disclaimer">Educational prototype. Not intended for clinical decision-making. Upload only documents you can share. Questions and relevant excerpts are sent to Groq.</p>
               )}
-              {route === "upload" && status.demo && (
-                <>
-                  <h1>Explore the sample manual</h1>
-                  <p className="intro">Ask about the fictional Aster training monitor and inspect the source pages.</p>
-                  {manuals.map((manual) => card(manual))}
-                  <a
-                    className="secondary demo-apk-download"
-                    href="https://github.com/priyanshu7838raj-boop/medical-device-rag-assistant/releases/download/android-v0.4.2/DocuSense-Mobile.apk"
-                  >
-                    <DownloadIcon aria-hidden="true" />
-                    Download Android APK
-                  </a>
-                </>
-              )}
-              {route === "upload" && !status.demo && (
+              {route === "upload" && (
                 <>
                   <div className="eyebrow">
                     <span className="status-dot ready" /> YOUR PERSONAL MANUAL
@@ -655,12 +642,12 @@ export default function Prototype() {
                     <ArrowRightIcon />
                   </button>
                   <p className="upload-limit">
-                    PDFs up to 1 GiB · Other files up to 20 MiB
+                    {status.demo ? "One manual per browser session · Up to 10 MiB" : "PDFs up to 1 GiB · Other files up to 20 MiB"}
                   </p>
                   {recent && (
                     <>
                       <div className="section-heading">
-                        <span>RECENTLY ADDED</span>
+                        <span>{recent.sample ? "SAMPLE MANUAL" : "RECENTLY ADDED"}</span>
                         {recent.status === "ready" && (
                           <span className="green">
                             <CheckCircledIcon /> Ready to query
@@ -690,9 +677,14 @@ export default function Prototype() {
                     </button>
                   )}
                   <p className="privacy-note">
-                    <LockClosedIcon /> {android ? "Your manual index stays on this phone." : "Files stay on your server."} Relevant
+                    <LockClosedIcon /> {status.demo ? "Uploads are tied to this browser session." : android ? "Your manual index stays on this phone." : "Files stay on your server."} Relevant
                     excerpts are sent to Groq when you ask a question.
                   </p>
+                  {status.demo && (
+                    <a className="secondary demo-apk-download" href="https://github.com/priyanshu7838raj-boop/medical-device-rag-assistant/releases/download/android-v0.4.2/DocuSense-Mobile.apk">
+                      <DownloadIcon aria-hidden="true" /> Download Android APK
+                    </a>
+                  )}
                 </>
               )}
               {route === "manuals" && (
@@ -757,13 +749,13 @@ export default function Prototype() {
                       </div>
                     )
                   )}
-                  {!status.demo && <button
+                  <button
                     className="primary add-manual"
                     onClick={() => navigate("upload")}
                   >
                     <PlusIcon />
                     Upload Another Manual
-                  </button>}
+                  </button>
                 </>
               )}
               {route === "chat" &&
@@ -931,7 +923,7 @@ export default function Prototype() {
                             <span className="eyebrow">
                               A FEW PLACES TO START
                             </span>
-                            {(status.demo ? ["What does the blue status light mean?", "How do I export demonstration logs?", "What does error E07 mean?"] : suggested).map((prompt) => (
+                            {(active.sample ? ["What does the blue status light mean?", "How do I export demonstration logs?", "What does error E07 mean?"] : suggested).map((prompt) => (
                               <button
                                 key={prompt}
                                 disabled={
@@ -1014,7 +1006,7 @@ export default function Prototype() {
                   <ChatBubbleIcon />
                 )}
                 <span>
-                  {item === "upload" && status.demo ? "Demo" : item === "manuals"
+                  {item === "manuals"
                     ? "Manuals"
                     : item === "chat"
                       ? "Ask Q&A"
@@ -1043,9 +1035,9 @@ export default function Prototype() {
           <div className="settings-row">
             <LockClosedIcon />
             <div>
-              <strong>{status?.demo ? "Public sample library" : "Private library"}</strong>
+              <strong>{status?.demo ? "Demo library" : "Private library"}</strong>
               <p>
-                {status?.demo ? "Read-only fictional training document" : android ? "Stored on this phone" : status?.password_required
+                {status?.demo ? "Shared sample and browser-session uploads" : android ? "Stored on this phone" : status?.password_required
                   ? "Password protected · one owner"
                   : "Local access only · no password set"}
               </p>

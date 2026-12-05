@@ -8,7 +8,7 @@ DocuSense is an educational retrieval-augmented generation application for medic
 
 Try the [live DocuSense demo](https://medical-device-rag-assistant.onrender.com/). The free instance may take a minute to wake up.
 
-The demo uses an original fictional Aster TM-100 training manual. Visitors can ask questions and inspect sources. The public library is read-only, credentials are configured by the owner as platform secrets, and visitor messages are not saved to the server database.
+The demo includes a shared, read-only fictional Aster TM-100 manual. Visitors can also upload one manual up to 10 MiB. The upload is accessible only to the browser session that added it. Provider credentials are configured by the owner as platform secrets, and visitor messages are not saved to the server database.
 
 ![Sample library](docs/screenshots/demo-library.png)
 ![Chat interface](docs/screenshots/demo-chat.png)
@@ -48,7 +48,7 @@ flowchart LR
 
 FastAPI serves the built frontend and API from one origin. One ingestion worker indexes files. A generation lock prevents overlapping LLM requests. Embeddings run on the host CPU. Groq receives the question, retrieved passages, and private-mode conversation context. No Ollama installation is required.
 
-The public demo uses this same pipeline with a sample-only data directory and no server-side visitor history.
+The public demo uses the same pipeline with a separate data directory, browser-session upload isolation, and no server-side visitor history.
 
 ## Technologies
 
@@ -115,7 +115,7 @@ To preview the public demo locally, set `DEMO_MODE=true` and use a new empty `DA
 |---|---|
 | `GROQ_API_KEY` | Backend provider credential |
 | `GROQ_MODEL` | Defaults to `openai/gpt-oss-20b` |
-| `DEMO_MODE` | `true` enables the sample-only public demo |
+| `DEMO_MODE` | `true` enables the public demo with temporary browser-session uploads |
 | `DATA_DIR` | Files, database, and model-cache directory |
 | `APP_ENV` | `production` enables hosted configuration checks |
 | `PUBLIC_ORIGIN` | Exact origin used for host and mutation validation |
@@ -134,11 +134,11 @@ docker run --rm --env-file .env.local -p 127.0.0.1:8000:8000 medical-device-rag-
 
 Create a Docker Web Service from this repository, explicitly select the **Free** instance, and use the settings in `render.yaml`. On Render, the exact origin defaults to the platform's `RENDER_EXTERNAL_URL`. See [deployment details](docs/deployment.md).
 
-Free hosting may sleep and uses ephemeral disk. The sample index is reproducible and rebuilt on restart. Private document uploads are disabled on the public demo.
+Free hosting may sleep and uses ephemeral disk. The sample index is rebuilt when needed. Demo uploads support up to 100 PDF pages and 200,000 extracted characters. Sessions expire after 12 hours and may reset on redeploy. Use the local app for confidential documents or larger manuals.
 
 ## Recruiter walkthrough
 
-1. Open the demo and click **Chat Now**.
+1. Open the demo and click **Start Asking Questions** on the sample card, or use **Browse Files** to add your own shareable manual.
 2. Ask “How do I export demonstration logs?” and inspect PDF page 2.
 3. Ask “What does the blue status light mean?” and inspect PDF page 1.
 4. Ask “What clinical alarm thresholds should I set?” The document provides no clinical thresholds, so the assistant should decline to supply them.

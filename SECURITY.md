@@ -1,8 +1,13 @@
 # Security and privacy
 
-The public demo permits questions against a fixed fictional manual. It rejects uploads,
-metadata changes, deletion, and credential updates. Visitor messages are not stored in the
-server database or exposed through history. Only public source text and metadata are returned.
+The public demo provides a read-only fictional manual and one temporary upload per browser
+session. A signed HttpOnly cookie scopes each uploaded manual's listings, source pages, files,
+and chat. Visitors can rename or delete their own uploads. The shared sample and provider
+credentials are protected from changes. Visitor messages are not stored in server history.
+
+The public host processes the uploaded file, and Groq receives relevant excerpts with each
+question. Use only shareable material. Demo uploads are limited to 10 MiB each and 20 total
+slots. Uploads older than 12 hours are pruned on subsequent uploads.
 
 The Groq key is a backend environment secret used in HTTPS calls to Groq. Never place it in
 frontend code, API responses, source control, screenshots, or logs.

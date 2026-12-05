@@ -12,7 +12,7 @@ Reviewed on 2026-12-04. Hosted chat and source navigation were verified on 2026-
 | Real BGE retrieval | Four expected pages found among retrieved chunks, three ranked first |
 | Live Groq evaluation | Saved credential rejected with HTTP 401/403. Needs a valid Render secret |
 | Local fresh-browser demo | Sample library and chat route loaded, read-only controls verified, no page errors or failed API responses in the checked flow |
-| Public demo privacy | Uploads, edits, deletion, and key updates rejected. No server-side visitor history |
+| Public demo privacy | The sample is immutable, provider key changes are blocked, and visitors cannot read or delete another browser's upload. No shared chat history |
 | Reticle | No connected session for the production-style frontend. Browser runtime checks used Playwright |
 | Android device | Not available for this verification |
 | Public GitHub repository | Verified without authentication |

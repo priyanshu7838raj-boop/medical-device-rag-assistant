@@ -66,7 +66,6 @@ def test_public_demo_privacy_and_write_protection(client, monkeypatch):
         ("PUT", "/api/settings/groq", {"key": "gsk_fixture"}),
         ("PATCH", endpoint, {"name": "changed", "category": "Other"}),
         ("DELETE", endpoint, None),
-        ("POST", "/api/manuals", None),
     ]:
         assert client.request(method, url, json=body).status_code == 403
     response = client.post(endpoint + "/chat", json={"question": "Who are you?"})
@@ -74,6 +73,27 @@ def test_public_demo_privacy_and_write_protection(client, monkeypatch):
     assert client.get(endpoint + "/messages").json() == []
     with rag.connect(server.DB) as db:
         assert db.execute("SELECT count(*) FROM messages").fetchone()[0] == 0
+
+
+def test_demo_uploads_are_isolated_by_browser(client, monkeypatch):
+    monkeypatch.setattr(server, "DEMO", True)
+    server.seed_demo()
+    client.get("/api/status")
+    private = upload(client, content=b"Fictional lavender switch test.", name="private.txt")
+    assert not private["sample"] and private["status"] == "ready"
+    endpoint = f"/api/manuals/{private['id']}"
+    assert client.get(endpoint + "/pages/1").json()["text"] == "Fictional lavender switch test."
+    assert len(client.get("/api/manuals").json()) == 2
+    with TestClient(server.app, headers={"X-DocuSense": "1"}) as visitor:
+        visitor.get("/api/status")
+        assert all(row["sample"] for row in visitor.get("/api/manuals").json())
+        for tail in ("/pages/1", "/file", "/messages"):
+            assert visitor.get(endpoint + tail).status_code == 404
+        assert visitor.post(endpoint + "/chat", json={"question": "Who are you?"}).status_code == 404
+        assert visitor.delete(endpoint).status_code == 404
+        other = upload(visitor, content=b"Fictional lavender switch test.", name="private.txt")
+        assert other["id"] != private["id"]
+    assert client.delete(endpoint).status_code == 200
 
 
 def test_demo_refuses_private_library(client, monkeypatch):

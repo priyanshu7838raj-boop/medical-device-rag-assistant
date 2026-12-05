@@ -41,6 +41,9 @@ SECRET = os.getenv("SESSION_SECRET") or secrets.token_urlsafe(48)
 if PRODUCTION and not DEMO and (len(PASSWORD) < 16 or not os.getenv("SESSION_SECRET") or len(SECRET) < 32 or not ORIGIN.startswith("https://")):
     raise RuntimeError("Production requires APP_PASSWORD (16+ characters), SESSION_SECRET (32+ characters), and HTTPS PUBLIC_ORIGIN.")
 COOKIE = URLSafeTimedSerializer(SECRET, salt="docusense-owner")
+DEMO_COOKIE = URLSafeTimedSerializer(SECRET, salt="docusense-demo")
+DEMO_SESSION_AGE = 12 * 60 * 60
+DEMO_MAX_UPLOAD = 10 * 1024 * 1024
 MAX_UPLOAD = 20 * 1024 * 1024
 MAX_PDF_UPLOAD = 1024 ** 3
 pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="indexer")
@@ -56,6 +59,7 @@ async def lifespan(app):
     rag.initialize(DB)
     if DEMO:
         seed_demo()
+        purge_expired_demo_uploads()
     yield
     pool.shutdown(wait=True)
 
@@ -88,10 +92,19 @@ def authenticated(request):
 
 async def security(request, call_next):
     if request.url.path.startswith("/api/"):
-        if DEMO and request.method not in {"GET", "HEAD"} and not (
-            request.method == "POST" and re.fullmatch(r"/api/manuals/[a-f0-9]{32}/chat", request.url.path)
-        ):
-            return JSONResponse({"detail": "The public demo uses a read-only sample library."}, 403)
+        if DEMO:
+            try:
+                owner = DEMO_COOKIE.loads(request.cookies.get("docusense_demo", ""), max_age=DEMO_SESSION_AGE)
+            except BadSignature:
+                owner = None
+            request.state.demo_owner = owner
+            path = request.url.path
+            method = request.method
+            if method not in {"GET", "HEAD"} and not (
+                (method == "POST" and (path == "/api/manuals" or re.fullmatch(r"/api/manuals/[a-f0-9]{32}/chat", path)))
+                or (method in {"PATCH", "DELETE"} and re.fullmatch(r"/api/manuals/[a-f0-9]{32}", path))
+            ):
+                return JSONResponse({"detail": "This action is unavailable in the public demo."}, 403)
         public = request.url.path in {"/api/status", "/api/login"}
         if not public and not authenticated(request):
             return JSONResponse({"detail": "Sign in to access your manuals."}, 401)
@@ -100,6 +113,9 @@ async def security(request, call_next):
             if request.headers.get("x-docusense") != "1" or (origin and origin != ORIGIN):
                 return JSONResponse({"detail": "This request is not allowed from that origin."}, 403)
         response = await call_next(request)
+        if DEMO and path == "/api/status" and method == "GET" and not owner:
+            response.set_cookie("docusense_demo", DEMO_COOKIE.dumps(uuid.uuid4().hex), max_age=DEMO_SESSION_AGE,
+                                secure=PRODUCTION, httponly=True, samesite="strict")
         response.headers["Cache-Control"] = "no-store"
     else:
         response = await call_next(request)
@@ -121,8 +137,8 @@ class BoundedBody:
         if scope["type"] != "http" or scope["method"] in {"GET", "HEAD"}:
             return await self.app(scope, receive, send)
         upload = scope["path"] == "/api/manuals" and scope["method"] == "POST"
-        limit = MAX_PDF_UPLOAD + 65536 if upload else 65536
-        detail = "PDF uploads can be up to 1 GiB." if upload else "Request body exceeds 64 KiB."
+        limit = (DEMO_MAX_UPLOAD if DEMO else MAX_PDF_UPLOAD) + 65536 if upload else 65536
+        detail = ("Demo uploads can be up to 10 MiB." if DEMO else "PDF uploads can be up to 1 GiB.") if upload else "Request body exceeds 64 KiB."
         received = 0
 
         async def bounded_receive():
@@ -189,16 +205,23 @@ def logout():
     return response
 
 
-def get_manual(manual_id):
+def get_manual(manual_id, request: Request | None = None, *, edit=False):
     with rag.connect(DB) as db:
         row = db.execute("SELECT * FROM manuals WHERE id=?", (manual_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Manual not found.")
+    if DEMO and request is not None:
+        if row["demo_owner"] is not None and row["demo_owner"] != request.state.demo_owner:
+            raise HTTPException(404, "Manual not found.")
+        if edit and row["demo_owner"] is None:
+            raise HTTPException(403, "The sample manual is read-only.")
     return dict(row)
 
 
 def public_manual(row):
-    return {k: v for k, v in dict(row).items() if k not in {"filename", "digest", "model"}}
+    return {k: v for k, v in dict(row).items() if k not in {"filename", "digest", "model", "demo_owner"}} | {
+        "sample": DEMO and row["demo_owner"] is None,
+    }
 
 
 def ingest(manual_id):
@@ -206,7 +229,8 @@ def ingest(manual_id):
         manual = get_manual(manual_id)
         with rag.connect(DB) as db:
             db.execute("UPDATE manuals SET status='processing',progress=10 WHERE id=?", (manual_id,))
-        pages, unit, skipped = rag.extract(DATA / manual["filename"])
+        limits = {"max_pages": 100, "max_text": 200_000, "max_docx_bytes": 12 * 1024 * 1024} if DEMO else {}
+        pages, unit, skipped = rag.extract(DATA / manual["filename"], **limits)
         parts = rag.chunks(pages)
         with rag.connect(DB) as db:
             db.execute("UPDATE manuals SET progress=35 WHERE id=?", (manual_id,))
@@ -223,29 +247,43 @@ def ingest(manual_id):
 
 
 @app.get("/api/manuals")
-def manuals():
+def manuals(request: Request):
     with rag.connect(DB) as db:
+        if DEMO:
+            rows = db.execute("SELECT * FROM manuals WHERE demo_owner IS NULL OR demo_owner=? ORDER BY created DESC",
+                              (request.state.demo_owner,))
+            return [public_manual(row) for row in rows]
         return [public_manual(row) for row in db.execute("SELECT * FROM manuals ORDER BY created DESC").fetchall()]
 
 
 @app.post("/api/manuals")
-def upload(file: UploadFile = File(...)):
+def upload(request: Request, file: UploadFile = File(...)):
     rate_limit("upload", 10)
+    owner = request.state.demo_owner if DEMO else None
+    if DEMO and not owner:
+        raise HTTPException(403, "Reload the demo to start a browser session before uploading.")
     name = Path((file.filename or "manual").replace("\\", "/")).name[:180]
     suffix = Path(name).suffix.lower()
     if suffix not in {".pdf", ".docx", ".txt", ".md"}:
         raise HTTPException(415, "Upload a PDF, DOCX, TXT, or Markdown file.")
-    limit = MAX_PDF_UPLOAD if suffix == ".pdf" else MAX_UPLOAD
+    limit = DEMO_MAX_UPLOAD if DEMO else MAX_PDF_UPLOAD if suffix == ".pdf" else MAX_UPLOAD
     if not file.size or file.size > limit:
-        label = "1 GiB" if suffix == ".pdf" else "20 MiB"
+        label = "10 MiB" if DEMO else "1 GiB" if suffix == ".pdf" else "20 MiB"
         raise HTTPException(413, f"Choose a non-empty file no larger than {label}.")
     digest = hashlib.file_digest(file.file, "sha256").hexdigest()
+    if owner:
+        digest = hashlib.sha256(f"{owner}:{digest}".encode()).hexdigest()
+        purge_expired_demo_uploads()
     file.file.seek(0)
     with rag.connect(DB) as db:
         db.execute("BEGIN IMMEDIATE")
         duplicate = db.execute("SELECT * FROM manuals WHERE digest=?", (digest,)).fetchone()
         if duplicate:
             return public_manual(duplicate)
+        if DEMO and db.execute("SELECT 1 FROM manuals WHERE demo_owner=?", (owner,)).fetchone():
+            raise HTTPException(409, "Remove your existing upload before adding another manual.")
+        if DEMO and db.execute("SELECT count(*) FROM manuals WHERE demo_owner IS NOT NULL").fetchone()[0] >= 20:
+            raise HTTPException(409, "The demo upload slots are full. Try again later or use the sample manual.")
         if db.execute("SELECT count(*) FROM manuals").fetchone()[0] >= 200:
             raise HTTPException(409, "Your library is full (200 manuals). Delete unused manuals first.")
         if db.execute("SELECT count(*) FROM manuals WHERE status IN ('processing','queued')").fetchone()[0] >= 5:
@@ -256,7 +294,8 @@ def upload(file: UploadFile = File(...)):
         try:
             with path.open("wb") as destination:
                 shutil.copyfileobj(file.file, destination, length=1024 * 1024)
-            db.execute("INSERT INTO manuals(id,name,filename,digest,size,status,model) VALUES (?,?,?,?,?,'queued',?)", (manual_id, name, filename, digest, file.size, rag.MODEL))
+            db.execute("INSERT INTO manuals(id,name,filename,digest,size,status,model,demo_owner) VALUES (?,?,?,?,?,'queued',?,?)",
+                       (manual_id, name, filename, digest, file.size, rag.MODEL, owner))
             db.commit()
         except Exception:
             path.unlink(missing_ok=True)
@@ -266,8 +305,8 @@ def upload(file: UploadFile = File(...)):
 
 
 @app.patch("/api/manuals/{manual_id}")
-def edit_manual(manual_id: str, body: EditManual):
-    get_manual(manual_id)
+def edit_manual(request: Request, manual_id: str, body: EditManual):
+    get_manual(manual_id, request, edit=True)
     if body.category not in CATEGORIES or not body.name.strip():
         raise HTTPException(422, "Choose a valid name and category.")
     with rag.connect(DB) as db:
@@ -276,8 +315,8 @@ def edit_manual(manual_id: str, body: EditManual):
 
 
 @app.delete("/api/manuals/{manual_id}")
-def delete_manual(manual_id: str):
-    manual = get_manual(manual_id)
+def delete_manual(request: Request, manual_id: str):
+    manual = get_manual(manual_id, request, edit=True)
     if manual["status"] in {"processing", "queued"}:
         raise HTTPException(409, "Wait for processing to finish before deleting this manual.")
     with chat_lock, rag.connect(DB) as db:
@@ -287,8 +326,8 @@ def delete_manual(manual_id: str):
 
 
 @app.get("/api/manuals/{manual_id}/pages/{number}")
-def page(manual_id: str, number: int):
-    manual = get_manual(manual_id)
+def page(request: Request, manual_id: str, number: int):
+    manual = get_manual(manual_id, request)
     with rag.connect(DB) as db:
         row = db.execute("SELECT text FROM pages WHERE manual_id=? AND number=?", (manual_id, number)).fetchone()
     if not row:
@@ -297,15 +336,15 @@ def page(manual_id: str, number: int):
 
 
 @app.get("/api/manuals/{manual_id}/file")
-def original(manual_id: str):
-    manual = get_manual(manual_id)
+def original(request: Request, manual_id: str):
+    manual = get_manual(manual_id, request)
     is_pdf = manual["filename"].endswith(".pdf")
     return FileResponse(DATA / manual["filename"], media_type="application/pdf" if is_pdf else "application/octet-stream", filename=manual["name"], content_disposition_type="inline" if is_pdf else "attachment", headers={"Content-Security-Policy": "sandbox; default-src 'none'"})
 
 
 @app.get("/api/manuals/{manual_id}/messages")
-def messages(manual_id: str):
-    get_manual(manual_id)
+def messages(request: Request, manual_id: str):
+    get_manual(manual_id, request)
     if DEMO:
         return []
     with rag.connect(DB) as db:
@@ -360,7 +399,7 @@ def generate(question, sources, history, unit):
 
 
 @app.post("/api/manuals/{manual_id}/chat")
-def chat(manual_id: str, body: Question):
+def chat(request: Request, manual_id: str, body: Question):
     question = body.question.strip()
     if not question:
         raise HTTPException(422, "Enter a question first.")
@@ -369,7 +408,7 @@ def chat(manual_id: str, body: Question):
         r"tell me about yourself|what can you (?:do|help (?:me )?with)|how can you help(?: me)?)",
         " ".join(question.lower().replace("’", "'").rstrip("?!. ").split()),
     )
-    manual = get_manual(manual_id)
+    manual = get_manual(manual_id, request)
     if manual["status"] != "ready":
         raise HTTPException(409, "Wait until this manual is ready.")
     if manual["model"] != rag.MODEL:
@@ -407,13 +446,23 @@ def chat(manual_id: str, body: Question):
         chat_lock.release()
 
 
+def purge_expired_demo_uploads():
+    with rag.connect(DB) as db:
+        rows = db.execute(
+            "DELETE FROM manuals WHERE demo_owner IS NOT NULL AND status NOT IN ('queued','processing') "
+            "AND created < strftime('%Y-%m-%dT%H:%M:%fZ','now','-12 hours') RETURNING filename"
+        ).fetchall()
+    for row in rows:
+        (DATA / row["filename"]).unlink(missing_ok=True)
+
+
 def seed_demo():
-    """Index only the redistributable fictional sample in a dedicated demo directory."""
+    """Index the shared fictional sample and reject private-mode data."""
     sample = ROOT / "samples" / "training-monitor.pdf"
     digest = hashlib.sha256(sample.read_bytes()).hexdigest()
     manual_id = digest[:32]
     with rag.connect(DB) as db:
-        foreign = db.execute("SELECT count(*) FROM manuals WHERE digest!=?", (digest,)).fetchone()[0]
+        foreign = db.execute("SELECT count(*) FROM manuals WHERE demo_owner IS NULL AND digest!=?", (digest,)).fetchone()[0]
         if foreign:
             raise RuntimeError("DEMO_MODE requires an empty or sample-only DATA_DIR.")
         existing = db.execute("SELECT id FROM manuals WHERE digest=? AND status='ready' AND model=?", (digest, rag.MODEL)).fetchone()

@@ -22,7 +22,8 @@ def embed(texts, *, query=False):
         if _model is None:
             from fastembed import TextEmbedding
             cache = Path(os.getenv("DATA_DIR", Path(__file__).parent / "data")) / "models"
-            _model = TextEmbedding(model_name=MODEL, threads=2, cache_dir=str(cache))
+            threads = 1 if os.getenv("DEMO_MODE", "").lower() == "true" else 2
+            _model = TextEmbedding(model_name=MODEL, threads=threads, cache_dir=str(cache))
         method = _model.query_embed if query else _model.passage_embed
         vectors = np.asarray(list(method(texts)), dtype=np.float32)
     return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)

@@ -15,7 +15,11 @@ Reviewed on 2026-12-04. The hosted end-to-end check remains pending.
 | Public demo privacy | Uploads, edits, deletion, and key updates rejected. No server-side visitor history |
 | Reticle | No connected session for the production-style frontend. Browser runtime checks used Playwright |
 | Android device | Not available for this verification |
-| Public URLs | Pending publication and hosting verification |
+| Public GitHub repository | Verified without authentication |
+| Clean Linux CI | Passed after pinning OpenTelemetry API 1.45.2 |
+| Render free-tier startup | Public endpoint returned HTTP 200 and loaded the indexed sample |
+| Fresh public browser | Sample library and source page worked without sign-in |
+| Hosted answer generation | Pending manual entry of the Groq secret in Render |
 
 The retrieval evaluation uses three chunks from three fictional pages and four questions.
 Recall@5 of 1.0 and top-1 page accuracy of 0.75 are smoke-test observations on this tiny fixture.

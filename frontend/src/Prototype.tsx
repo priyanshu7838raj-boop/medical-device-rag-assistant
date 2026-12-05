@@ -594,6 +594,13 @@ export default function Prototype() {
                   <h1>Explore the sample manual</h1>
                   <p className="intro">Ask about the fictional Aster training monitor and inspect the source pages.</p>
                   {manuals.map((manual) => card(manual))}
+                  <a
+                    className="secondary demo-apk-download"
+                    href="https://github.com/priyanshu7838raj-boop/medical-device-rag-assistant/releases/download/android-v0.4.2/DocuSense-Mobile.apk"
+                  >
+                    <DownloadIcon aria-hidden="true" />
+                    Download Android APK
+                  </a>
                 </>
               )}
               {route === "upload" && !status.demo && (
